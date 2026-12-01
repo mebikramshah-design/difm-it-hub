@@ -59,6 +59,26 @@ function runSuite(file, server) {
 
 let failedSuites = 0, total = 0, failed = 0;
 const started = Date.now();
+
+// Browser scripts are never imported by the API tests, so syntax-check them here:
+// one stray quote in public/*.js leaves the whole web app blank.
+{
+  const files = fs.readdirSync(path.join(root, 'public')).filter((f) => f.endsWith('.js'));
+  const bad = [];
+  for (const f of files) {
+    const r = await new Promise((resolve) => {
+      const p = spawn(process.execPath, ['--check', path.join(root, 'public', f)]);
+      let err = '';
+      p.stderr.on('data', (d) => { err += d; });
+      p.on('exit', (code) => resolve({ code, err }));
+    });
+    if (r.code !== 0) bad.push(`${f}: ${r.err.split('\n').find((l) => /Error/.test(l)) || 'syntax error'}`);
+  }
+  total += files.length; failed += bad.length;
+  if (bad.length) failedSuites++;
+  console.log(`${bad.length ? '✘' : '✔'} ${'browser-js'.padEnd(16)} ${files.length - bad.length} passed, ${bad.length} failed`);
+  if (bad.length) console.log(bad.map((l) => '    ' + l).join('\n'));
+}
 for (const file of suites) {
   let server;
   try { server = await startServer(); } catch (e) {

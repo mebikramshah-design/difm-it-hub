@@ -1351,7 +1351,7 @@ route(/^\/people\/(\d+)$/, async (m) => {
     <div class="detail">
       <div class="stack">
         <div class="card"><div class="card-h"><h2>Access</h2>${roleChip(u)}</div><div class="card-b" style="display:grid;gap:12px">
-          ${u.is_master ? '<div class="notice">This is the <b>master account</b>. It has every permission, can always sign in with its password (even when Microsoft sign-in is required). Its details and password can be changed by its owner or an Administrator; its access can't be reduced.</div>' : ''}
+          ${u.is_master ? '<div class="notice">This is the <b>master account</b>. It has every permission, can always sign in with its password (even when Microsoft sign-in is required). Its details and password can be changed by its owner or an Administrator; its access cannot be reduced.</div>' : ''}
           ${u.portal_verified ? '' : `<div class="notice">Registered themselves on the employee portal${u.registered_via === 'portal' ? '' : ''}. Check the name and employee number against HR records, then click <b>Verify employee</b>.</div>`}
           ${permSummary(access.permissions)}
           ${!access.canEdit && can('people.manage') && u.id !== S.me.id ? `<p class="muted small" style="margin:0">🔒 ${esc(access.reason)}</p>` : ''}

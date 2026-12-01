@@ -194,7 +194,7 @@ The restore refuses to run while the app is still running, checks the backup fir
 ```powershell
 npm test
 ```
-runs every suite in `tests/` (permissions, 2FA, portal, SLA, assignment, satisfaction, knowledge base, labels, backups). Each suite starts its own copy of the app on a free port with a **throwaway database**, so tests never touch real data. Run one area with `npm test -- portal`. Run the tests before every deployment.
+syntax-checks the browser scripts in `public/`, then runs every suite in `tests/` (permissions, 2FA, portal, SLA, assignment, satisfaction, knowledge base, labels, backups). Each suite starts its own copy of the app on a free port with a **throwaway database**, so tests never touch real data. Run one area with `npm test -- portal`. Run the tests before every deployment.
 
 ## Run it locally
 
@@ -361,6 +361,15 @@ docker run -d -p 3000:3000 -v ithub-data:/data -e NODE_ENV=production --restart 
 Put it behind a reverse proxy with TLS (Caddy, Nginx, Azure Front Door or an AWS ALB).
 
 `NODE_ENV=production` makes session cookies HTTPS-only, so the site must be reached over HTTPS.
+
+### Public review copy (Render)
+
+A sample-data copy for reviewers runs at **https://difm-it-hub-review.onrender.com** (IT app) and **https://difm-it-hub-review.onrender.com/portal** (IT Help Hub). It is defined in `render.yaml` and redeploys automatically on every push to `main` of the GitHub repository.
+
+- `REVIEW_MODE=1` shows a "Review copy · sample data only" banner and turns off 2FA, so reviewers can sign in without an authenticator app.
+- All demo accounts use the password set in `SEED_PASSWORD` in `render.yaml`.
+- On the free plan the site sleeps after about 15 minutes without visitors (the first visit then takes about a minute), and the sample database is **rebuilt from scratch** on every restart or redeploy. Reviewers' changes are not kept.
+- **Never put real data in the review copy.** Your real system stays on your own server.
 
 ## Security built in
 
