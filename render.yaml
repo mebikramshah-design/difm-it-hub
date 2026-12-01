@@ -1,0 +1,24 @@
+# Render Blueprint: public REVIEW copy of DIFM IT Hub (sample data only).
+# Render → New → Blueprint → pick this repository → Apply.
+# Free plan: the service sleeps after ~15 minutes without visitors (first visit then takes ~1 minute to wake up)
+# and the sample database is rebuilt fresh whenever the service restarts or redeploys.
+services:
+  - type: web
+    name: difm-it-hub-review
+    runtime: docker
+    plan: free
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: REVIEW_MODE
+        value: "1"
+      - key: SEED_PASSWORD
+        value: Review-WP79SH5X
+      - key: DB_PATH
+        value: /data/ithub.db
+      - key: BACKUP_KEEP
+        value: "1"

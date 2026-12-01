@@ -1,0 +1,55 @@
+// Business-hours SLA: calendar maths (exact dates) and the ticket lifecycle (pause while On hold).
+import { addBusinessMinutes, businessMinutesBetween, zonedToUtc } from '../server/sla-calc.js';
+import { Client, check, section, report, masterLogin } from './lib.mjs';
+
+const [BASE] = process.argv.slice(2);
+const cal = { tz: 'Asia/Dubai', days: [1, 2, 3, 4, 5], start: '08:00', end: '17:00', holidays: [] };
+const dubai = (y, m, d, h, mi = 0) => zonedToUtc(y, m, d, h, mi, 'Asia/Dubai');
+const iso = (ms) => new Date(ms).toISOString().slice(0, 16);
+
+section('Calendar maths (Mon–Fri 08:00–17:00, Dubai)');
+check('Dubai is UTC+4', iso(dubai(2026, 11, 26, 8)), '2026-11-26T04:00');
+check('4h from Thu 16:00 → Fri 11:00 (1h Thu + 3h Fri)', iso(addBusinessMinutes(dubai(2026, 11, 26, 16), 240, cal)), iso(dubai(2026, 11, 27, 11)));
+check('4h from Fri 16:00 → Mon 11:00 (weekend skipped)', iso(addBusinessMinutes(dubai(2026, 11, 27, 16), 240, cal)), iso(dubai(2026, 11, 30, 11)));
+check('ticket raised Saturday starts Monday 08:00', iso(addBusinessMinutes(dubai(2026, 11, 28, 10), 60, cal)), iso(dubai(2026, 11, 30, 9)));
+check('ticket raised 06:00 starts at 08:00', iso(addBusinessMinutes(dubai(2026, 11, 26, 6), 30, cal)), iso(dubai(2026, 11, 26, 8, 30)));
+check('ticket raised 20:00 rolls to next morning', iso(addBusinessMinutes(dubai(2026, 11, 25, 20), 60, cal)), iso(dubai(2026, 11, 26, 9)));
+const hol = { ...cal, holidays: [{ date: '2026-12-02', name: 'National Day' }, { date: '2026-12-03', name: 'National Day' }] };
+check('public holidays skipped (Tue 16:00 + 2h → Fri 09:00)', iso(addBusinessMinutes(dubai(2026, 12, 1, 16), 120, hol)), iso(dubai(2026, 12, 4, 9)));
+check('24h of business time = 2 days 6h (9h/day)', iso(addBusinessMinutes(dubai(2026, 11, 23, 8), 24 * 60, cal)), iso(dubai(2026, 11, 25, 14)));
+check('minutes between Fri 16:00 and Mon 10:00 = 3h', businessMinutesBetween(dubai(2026, 11, 27, 16), dubai(2026, 11, 30, 10), cal), 180);
+check('minutes over a weekend only = 0', businessMinutesBetween(dubai(2026, 11, 28, 9), dubai(2026, 11, 29, 18), cal), 0);
+const sunThu = { ...cal, days: [0, 1, 2, 3, 4] };
+check('Sun–Thu week: Thu 16:00 + 2h → Sun 09:00', iso(addBusinessMinutes(dubai(2026, 11, 26, 16), 120, sunThu)), iso(dubai(2026, 11, 29, 9)));
+const london = { tz: 'Europe/London', days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00', holidays: [] };
+check('daylight-saving change handled (London, last Sunday of March)', iso(addBusinessMinutes(zonedToUtc(2026, 3, 27, 16, 0, 'Europe/London'), 120, london)), '2026-03-30T09:00');
+
+section('Settings and ticket lifecycle');
+const m = new Client(BASE);
+await masterLogin(m);
+check('save business hours', (await m.call('PUT', '/api/sla/calendar', { tz: 'Asia/Dubai', days: [1, 2, 3, 4, 5], start: '08:00', end: '17:00', holidays: '2026-12-02 National Day\n2026-12-03 National Day' })).status, 200);
+check('invalid hours rejected', (await m.call('PUT', '/api/sla/calendar', { tz: 'Asia/Dubai', days: [1], start: '17:00', end: '08:00' })).status, 400);
+check('unknown time zone rejected', (await m.call('PUT', '/api/sla/calendar', { tz: 'Mars/Base', days: [1], start: '08:00', end: '17:00' })).status, 400);
+check('bad holiday line rejected', (await m.call('PUT', '/api/sla/calendar', { tz: 'Asia/Dubai', days: [1], start: '08:00', end: '17:00', holidays: 'National Day' })).status, 400);
+const meta = (await m.call('GET', '/api/meta')).data;
+check('critical runs 24×7 by default; others business hours', meta.sla.map((s) => `${s.priority}:${s.business_hours}`).join(','), 'critical:0,high:1,medium:1,low:1');
+const t = (await m.call('POST', '/api/tickets', { subject: 'SLA test', priority: 'medium' })).data.id;
+let tk = (await m.call('GET', `/api/tickets/${t}`)).data.ticket;
+const created = new Date(tk.created_at.replace(' ', 'T') + 'Z').getTime();
+const calNow = { ...cal, holidays: [{ date: '2026-12-02' }, { date: '2026-12-03' }] };
+check('resolve due = created + 24 business hours', iso(new Date(tk.resolve_due.replace(' ', 'T') + 'Z').getTime()), iso(Math.floor(addBusinessMinutes(created, 24 * 60, calNow) / 1000) * 1000));
+const crit = (await m.call('POST', '/api/tickets', { subject: 'SLA critical', priority: 'critical' })).data.id;
+const ck = (await m.call('GET', `/api/tickets/${crit}`)).data.ticket;
+check('critical: resolve due = exactly 4 hours later (24×7)', (new Date(ck.resolve_due.replace(' ', 'T') + 'Z') - new Date(ck.created_at.replace(' ', 'T') + 'Z')) / 3600e3, 4);
+await m.call('PATCH', `/api/tickets/${t}`, { status: 'on_hold' });
+tk = (await m.call('GET', `/api/tickets/${t}`)).data.ticket;
+check('On hold: clock paused', !!tk.sla_paused_at, true);
+await m.call('PATCH', `/api/tickets/${t}`, { status: 'in_progress' });
+tk = (await m.call('GET', `/api/tickets/${t}`)).data.ticket;
+check('back in progress: clock running again', tk.sla_paused_at, null);
+check('SLA setting change is audited', (await m.call('GET', '/api/audit')).data.some((a) => /Business hours: Mon–Fri 08:00–17:00 \(Asia\/Dubai\), 2 holidays/.test(a.details || '')), true);
+const before = (await m.call('GET', '/api/dashboard')).data.kpi.overdue;
+const overdueList = (await m.call('GET', '/api/tickets?overdue=1')).data;
+check('tickets on hold never count as overdue', overdueList.some((x) => x.status === 'on_hold'), false);
+check('dashboard overdue matches the overdue list', before, overdueList.length);
+report();

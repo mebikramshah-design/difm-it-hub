@@ -1,0 +1,24 @@
+{
+  "name": "difm-it-hub",
+  "version": "2.0.0",
+  "description": "DIFM IT Hub - IT service management: helpdesk & SLA, asset management & equipment assignment, IT projects, staff & designations.",
+  "type": "module",
+  "private": true,
+  "main": "server/index.js",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning --watch server/index.js",
+    "test": "node tests/run.mjs",
+    "restore-backup": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/restore-backup.js",
+    "reset-2fa": "node --env-file-if-exists=.env --disable-warning=ExperimentalWarning scripts/reset-2fa.js",
+    "reset-db": "node scripts/reset-db.js"
+  },
+  "dependencies": {
+    "express": "5.1.0",
+    "nodemailer": "10.5.0",
+    "qrcode-generator": "2.0.4"
+  }
+}

@@ -1,0 +1,60 @@
+// Customer satisfaction: ratings from the app/portal and from signed email links.
+import { Client, check, section, report, masterLogin } from './lib.mjs';
+
+const [BASE] = process.argv.slice(2);
+const m = new Client(BASE);
+await masterLogin(m);
+const emp = new Client(BASE, { portal: true });
+await emp.call('POST', '/api/portal/login', { emp_code: 'FIN-010', name: 'Sara Al Mansoori' });
+const other = new Client(BASE, { portal: true });
+await other.call('POST', '/api/portal/login', { emp_code: 'HR-011', name: 'James Carter' });
+
+section('Rating a ticket');
+const id = (await emp.call('POST', '/api/tickets', { subject: 'Excel keeps crashing' })).data.id;
+check('cannot rate before it is resolved', (await emp.call('POST', `/api/tickets/${id}/feedback`, { rating: 5 })).status, 400);
+await m.call('PATCH', `/api/tickets/${id}`, { status: 'resolved', resolution: 'Repaired Office installation' });
+await m.call('POST', '/api/email/process');
+check('someone else cannot rate it', (await other.call('POST', `/api/tickets/${id}/feedback`, { rating: 1 })).status, 404);
+check('IT cannot rate on the requester\'s behalf', (await m.call('POST', `/api/tickets/${id}/feedback`, { rating: 5 })).status, 403);
+check('rating must be 1–5', (await emp.call('POST', `/api/tickets/${id}/feedback`, { rating: 9 })).status, 400);
+const f = await emp.call('POST', `/api/tickets/${id}/feedback`, { rating: 2, comment: 'Took three days' });
+check('requester rates from the portal', `${f.status}/${f.data.source}`, '201/portal');
+check('only once', (await emp.call('POST', `/api/tickets/${id}/feedback`, { rating: 5 })).status, 409);
+check('IT sees the feedback on the ticket', (await m.call('GET', `/api/tickets/${id}`)).data.feedback.comment, 'Took three days');
+await m.call('POST', '/api/email/process');
+const outbox = (await m.call('GET', '/api/email/outbox')).data;
+check('low rating alerts the IT team', outbox.some((e) => /Unhappy customer: rated 2\/5/.test(e.subject)), true);
+
+section('Email survey link');
+const id2 = (await emp.call('POST', '/api/tickets', { subject: 'Monitor flickers' })).data.id;
+await m.call('PATCH', `/api/tickets/${id2}`, { status: 'resolved', resolution: 'Replaced cable' });
+await m.call('POST', '/api/email/process');
+const mail = (await m.call('GET', '/api/email/outbox')).data.find((e) => e.subject.includes('Resolved: Monitor flickers'));
+const html = (await m.call('GET', `/api/email/outbox/${mail.id}`)).data.html;
+const link = html.match(/href="([^"]*\/survey\?t=[^"&]+)&amp;r=5"/)?.[1];
+check('resolved email contains one-click rating links', !!link, true);
+check('resolved email links staff to the portal (no password needed)', /\/portal#\/t\//.test(html), true);
+const token = new URL(link).searchParams.get('t');
+const page = await new Client(BASE).call('GET', `/survey?t=${token}&r=5`);
+check('opening the link shows a page, nothing recorded yet (email scanners can\'t vote)', `${page.status}/${/How did we do/.test(page.data)}`, '200/true');
+check('…still no feedback stored', (await m.call('GET', `/api/tickets/${id2}`)).data.feedback, null);
+const post = (r, t = token, comment = '') => fetch(`${BASE}/survey`, { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ t, r: String(r), comment }) });
+const sub = await post(5, token, 'Quick fix, thanks!');
+check('submitting records the rating', `${sub.status}/${/Thank you/.test(await sub.text())}`, '200/true');
+const fb = (await m.call('GET', `/api/tickets/${id2}`)).data.feedback;
+check('stored as email feedback', `${fb.rating}/${fb.source}/${fb.comment}`, '5/email/Quick fix, thanks!');
+check('second submission ignored', /already received/.test(await (await post(1)).text()), true);
+check('rating unchanged', (await m.call('GET', `/api/tickets/${id2}`)).data.feedback.rating, 5);
+const [tid, issued, sig] = token.split('.');
+check('tampered link rejected', (await post(5, `${tid}.${issued}.${sig.slice(0, -2)}xx`)).status, 400);
+check('link for another ticket rejected', (await post(5, `${id}.${issued}.${sig}`)).status, 400);
+check('expired link rejected', (await post(5, `${tid}.${Number(issued) - 40}.${sig}`)).status, 400);
+const xss = await new Client(BASE).call('GET', `/survey?t=${encodeURIComponent('"><script>alert(1)</script>')}`);
+check('survey page does not reflect injected HTML', /<script>alert/.test(xss.data), false);
+
+section('Reports');
+const rep = (await m.call('GET', '/api/reports')).data;
+check('CSAT in reports: 2 ratings, 50% satisfied, avg 3.5', `${rep.csat.n}/${rep.csat.satisfied}/${rep.csat.avg}`, '2/50/3.5');
+check('recent feedback listed with comments', rep.csat.recent.map((x) => x.comment).sort().join('|'), 'Quick fix, thanks!|Took three days');
+check('dashboard shows satisfaction', (await m.call('GET', '/api/dashboard')).data.kpi.csat30, 50);
+report();

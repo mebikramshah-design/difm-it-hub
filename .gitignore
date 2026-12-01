@@ -1,0 +1,13 @@
+node_modules/
+# Real data, keys, uploads and backups: never commit
+data/
+review-demo/
+*.db
+*.db-shm
+*.db-wal
+app.key
+.env
+*recovery-codes*.txt
+*.log
+# Local tool settings
+.claude/

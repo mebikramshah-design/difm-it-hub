@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>DIFM IT Hub</title>
+  <meta name="description" content="IT service management: helpdesk, assets, equipment assignment, projects and people.">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231f5eff'/%3E%3Cpath d='M9 11h14M9 16h14M9 21h9' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <div id="login" class="login hidden">
+    <div class="login-card">
+      <div class="brand brand-lg"><span class="logo">IT</span><div><b>DIFM IT Hub</b><small>Service &amp; Asset Management</small></div></div>
+      <h1>Sign in</h1>
+      <p class="form-error" id="login-error"></p>
+      <div id="sso-box" class="hidden">
+        <a class="btn ms-btn block" href="/api/auth/entra/login">
+          <svg viewBox="0 0 21 21" width="18" height="18" aria-hidden="true"><rect x="1" y="1" width="9" height="9" fill="#f25022"/><rect x="11" y="1" width="9" height="9" fill="#7fba00"/><rect x="1" y="11" width="9" height="9" fill="#00a4ef"/><rect x="11" y="11" width="9" height="9" fill="#ffb900"/></svg>
+          Sign in with Microsoft
+        </a>
+        <p class="muted small center" style="margin:10px 0 0">Use your company Microsoft 365 account.</p>
+      </div>
+      <div id="divider" class="divider hidden"><span>or</span></div>
+      <form id="mfa-form" class="mfa-step hidden" data-submit="login-mfa" autocomplete="off">
+        <div class="mfa-icon" aria-hidden="true">🔐</div>
+        <p style="margin:0"><b>Two-factor sign-in</b></p>
+        <p class="muted small" style="margin:0" id="mfa-hint">Open your authenticator app and enter the 6-digit code for DIFM IT Hub.</p>
+        <label><span id="mfa-label">Authentication code</span>
+          <input name="code" id="mfa-code" inputmode="numeric" autocomplete="one-time-code" maxlength="11" required placeholder="123 456"></label>
+        <button class="btn primary block" type="submit">Verify and sign in</button>
+        <div class="mfa-links"><a href="#" data-act="mfa-toggle-recovery" id="mfa-toggle">Use a recovery code instead</a><a href="#" data-act="mfa-cancel">Start over</a></div>
+      </form>
+      <details id="local-details" class="local-details">
+        <summary id="local-summary">Sign in with password</summary>
+        <form id="local-form" data-submit="login" autocomplete="on">
+          <label>Work email<input name="email" type="email" required autocomplete="username"></label>
+          <label>Password<input name="password" type="password" required autocomplete="current-password"></label>
+          <button class="btn primary block" type="submit">Sign in</button>
+          <p class="muted small center" style="margin:0">Forgot your password? Contact the IT helpdesk.</p>
+        </form>
+      </details>
+      <a class="btn block portal-link" href="/portal">🛠️ Not in IT? Go to the IT Help Hub</a>
+    </div>
+  </div>
+
+  <div id="pwchange" class="login hidden">
+    <form class="login-card" data-submit="force-password" autocomplete="on">
+      <div class="brand brand-lg"><span class="logo">IT</span><div><b>DIFM IT Hub</b><small>Service &amp; Asset Management</small></div></div>
+      <h1>Choose your password</h1>
+      <p class="muted small" style="margin:0" id="pw-who"></p>
+      <p class="muted small" style="margin:0">You signed in with a temporary password. Choose your own to continue. Use at least 8 characters, including a letter and a number.</p>
+      <label>Temporary password<input name="current" type="password" required autocomplete="current-password"></label>
+      <label>New password<input name="next" type="password" required autocomplete="new-password" minlength="8"></label>
+      <label>Confirm new password<input name="confirm" type="password" required autocomplete="new-password" minlength="8"></label>
+      <p class="form-error" id="pw-error"></p>
+      <button class="btn primary block" type="submit">Set password and continue</button>
+      <button class="btn block" type="button" data-act="logout">Sign out</button>
+    </form>
+  </div>
+
+  <div id="mfasetup" class="login hidden">
+    <div class="login-card mfa-card">
+      <div class="brand brand-lg"><span class="logo">IT</span><div><b>DIFM IT Hub</b><small>Service &amp; Asset Management</small></div></div>
+      <h1>Set up two-factor sign-in</h1>
+      <p class="muted small" style="margin:0">Your account has administrator access, so signing in needs your password <b>and</b> a code from an authenticator app on your phone. This takes about a minute.</p>
+      <div id="mfasetup-body"></div>
+      <button class="btn block" type="button" data-act="logout">Sign out</button>
+    </div>
+  </div>
+
+  <div id="app" class="shell hidden">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><span class="logo">IT</span><div><b>DIFM IT Hub</b><small>Service &amp; Asset Mgmt</small></div></div>
+      <nav id="nav"></nav>
+      <div class="side-foot" id="side-user"></div>
+    </aside>
+    <div class="main">
+      <header class="topbar">
+        <button class="icon-btn mobile-only" data-act="toggle-nav" aria-label="Menu"></button>
+        <form class="search" data-submit="search" id="search-form">
+          <input name="q" type="search" placeholder="Search tickets, assets, people, projects…" aria-label="Search">
+        </form>
+        <div class="top-actions">
+          <button class="btn primary" data-act="new-ticket">+ New ticket</button>
+        </div>
+      </header>
+      <main id="view" class="view" tabindex="-1"></main>
+    </div>
+  </div>
+
+  <div id="modal-root"></div>
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+  <div id="print-area"></div>
+  <script src="md.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

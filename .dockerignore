@@ -1,0 +1,13 @@
+node_modules
+data
+review-demo
+*.db
+*.db-shm
+*.db-wal
+app.key
+.env
+*recovery-codes*.txt
+*.log
+*.cmd
+.claude
+.git
